@@ -381,12 +381,23 @@
 
 
   /* Decorative water, continuing the hero's pour through to the footer. */
-  #page-water{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none;opacity:.90}
+  #page-water{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none;opacity:.88}
   .hero{position:relative;z-index:2}
   .block > .wrap,.signup > .wrap{position:relative;z-index:2}
   footer{position:relative;z-index:2;background:transparent}
-  @media(max-width:720px){#page-water{opacity:.78}}
+  @media(max-width:720px){#page-water{opacity:.83}}
 
+
+  /* Unframed, softly blended hero photograph; the top stays full-bleed. */
+  .hero-photo,.hero-photo picture,.hero-photo img{border:0!important;outline:0!important;box-shadow:none!important}
+  .hero-photo picture{
+    -webkit-mask-image:linear-gradient(to right,#000 0%,#000 94%,transparent 100%),linear-gradient(to bottom,#000 0%,#000 96%,transparent 100%);
+    mask-image:linear-gradient(to right,#000 0%,#000 94%,transparent 100%),linear-gradient(to bottom,#000 0%,#000 96%,transparent 100%);
+    -webkit-mask-composite:source-in;mask-composite:intersect;
+  }
+  @media(max-width:720px){
+    .hero-photo picture{-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 94%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 94%,transparent 100%);-webkit-mask-composite:source-over;mask-composite:add}
+  }
 </style>
 </head>
 <body>
@@ -572,15 +583,33 @@
   const original=document.getElementById('page-water');
   const hero=document.querySelector('.hero');
   if(!original||!hero)return;
-  let canvas=original,renderer=null,raf=0,W=0,H=0,D=1,start=0,end=0;
+  let canvas=original,renderer=null,raf=0,W=0,H=0,D=1,start=0,end=0,regions=[];
   const photo=new Image(), motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const regionSelectors=['#about .wrap','#gather .gather-card','#prayer .wrap','#connect .wrap'];
   function metrics(){
     const gutter=Math.max(20,(W-1120)/2+20);
-    // Keep the water in the outer background so it remains visible alongside
-    // the opaque content cards, without interfering with text or links.
-    const width=clamp(gutter*.69,23,105);
-    return {width,center:Math.max(width*.59,gutter*.49),length:clamp(width*8,310,1000)};
+    const width=clamp(gutter*.26,12,48);
+    const margin=Math.max(2,width*.12);
+    const minCenter=width/2+margin;
+    const measured=regions.map(r=>[r.top,r.bottom,Math.max(minCenter,r.left-width/2-margin),r.reach]);
+    const base=Math.max(minCenter,Math.min(gutter*.52,...measured.map(r=>r[2]*.82)));
+    while(measured.length<4)measured.push([100000,100000,base,1]);
+    return {width,center:base,length:clamp(width*13,290,720),boxes:measured.flat()};
+  }
+  const smooth=(v)=>{v=clamp(v,0,1);return v*v*(3-2*v)};
+  function route(q,m){
+    let x=m.center;
+    for(let i=0;i<4;i++){
+      const [top,bottom,edge,reach]=m.boxes.slice(i*4,i*4+4);
+      const factor=smooth((q-top+reach)/reach)*smooth((bottom+reach-q)/reach);
+      x+=(edge-x)*factor;
+    }
+    for(let i=0;i<4;i++){
+      const [top,bottom,edge]=m.boxes.slice(i*4,i*4+4);
+      if(q>=top&&q<=bottom)x=Math.min(x,edge);
+    }
+    return x;
   }
   function measure(){
     W=document.documentElement.clientWidth;H=window.innerHeight;D=Math.min(window.devicePixelRatio||1,1.5);
@@ -588,12 +617,32 @@
     if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
     start=hero.getBoundingClientRect().bottom+window.scrollY;
     end=document.documentElement.scrollHeight;
+    regions=regionSelectors.flatMap(selector=>{
+      const e=document.querySelector(selector);if(!e)return [];
+      const r=e.getBoundingClientRect(),style=getComputedStyle(e);
+      const left=r.left+(e.classList.contains('wrap')?(parseFloat(style.paddingLeft)||0):0);
+      return [{top:r.top+window.scrollY-start,bottom:r.bottom+window.scrollY-start,left,reach:110}];
+    });
     if(renderer&&motion.matches)draw(0);
   }
   function makeTexture(){
     const c=document.createElement('canvas');c.width=192;c.height=1536;
-    c.getContext('2d').drawImage(photo,406,0,192,1536,0,0,192,1536);
-    return c;
+    const cx=c.getContext('2d',{willReadFrequently:true});
+    cx.drawImage(photo,406,0,192,1536,0,0,192,1536);
+    // Re-light the photographic water as clear glass-like liquid.
+    // Midtones become nearly transparent: only subtle blue-green shadows,
+    // tiny refractions and white specular details remain visible.
+    const im=cx.getImageData(0,0,c.width,c.height),d=im.data;
+    for(let i=0;i<d.length;i+=4){
+      const lum=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255;
+      const hi=clamp((lum-.63)/.37,0,1),dark=clamp((.76-lum)/.76,0,1);
+      const a=d[i+3]/255*(.16+.60*Math.pow(hi,1.55)+.48*Math.pow(dark,1.3));
+      d[i]=Math.round(190+65*hi-44*dark);
+      d[i+1]=Math.round(219+36*hi-46*dark);
+      d[i+2]=Math.round(218+37*hi-42*dark);
+      d[i+3]=Math.round(a*255);
+    }
+    cx.putImageData(im,0,0);return c;
   }
   function makeGL(texture){
     const gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,powerPreference:'low-power'});
@@ -604,6 +653,20 @@
       uniform sampler2D tex;
       uniform vec2 viewport;
       uniform float dpr, scrollY, streamStart, streamEnd, clock, center, width, tileLength;
+      uniform vec4 boxes[4];
+      float route(float q){
+        float x=center;
+        for(int i=0;i<4;i++){
+          vec4 box=boxes[i];
+          float factor=smoothstep(box.x-box.w,box.x,q)*(1.0-smoothstep(box.y,box.y+box.w,q));
+          x=mix(x,box.z,factor);
+        }
+        for(int i=0;i<4;i++){
+          vec4 box=boxes[i];
+          if(q>=box.x&&q<=box.y)x=min(x,box.z);
+        }
+        return x;
+      }
       float smoothNoise(float x){
         return .6*sin(x*.037)+.25*sin(x*.091+1.9)+.15*sin(x*.167-2.7);
       }
@@ -617,11 +680,11 @@
         if(q<0.0||screen.y+scrollY>streamEnd){gl_FragColor=vec4(0.0);return;}
         // A coherent vertical flow field: highlights and air bubbles travel
         // down together, while slow undulation is deliberately restrained.
-        float travel=q-clock*175.0;
-        float meander=width*(.027*sin(q*.012)+.015*sin(q*.026+1.4));
-        float ripple=width*.023*smoothNoise(travel*.9);
+        float travel=q-clock*110.0;
+        float meander=width*(.012*sin(q*.012)+.008*sin(q*.026+1.4));
+        float ripple=width*.012*smoothNoise(travel*.9);
         float localWidth=width*(1.0+.032*smoothNoise(travel*.63));
-        float x=(screen.x-center-meander-ripple)/localWidth+.5;
+        float x=(screen.x-route(q)-meander-ripple)/localWidth+.5;
         x+=.012*sin(travel*.034+x*6.283)+.004*sin(travel*.102+x*15.0);
         // Nonlinear but monotonic phase: the texture is never moved upward.
         float flow=travel+3.2*sin(travel*.028)+1.3*sin(travel*.073);
@@ -659,11 +722,12 @@
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
     gl.uniform1i(gl.getUniformLocation(program,'tex'),0);
-    const uniforms={};for(const name of ['viewport','dpr','scrollY','streamStart','streamEnd','clock','center','width','tileLength'])uniforms[name]=gl.getUniformLocation(program,name);
+    const uniforms={};for(const name of ['viewport','dpr','scrollY','streamStart','streamEnd','clock','center','width','tileLength'])uniforms[name]=gl.getUniformLocation(program,name);const boxesUniform=gl.getUniformLocation(program,'boxes[0]');
     return function(t,m){
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.uniform2f(uniforms.viewport,W,H);
       for(const [k,v] of Object.entries({dpr:D,scrollY:window.scrollY,streamStart:start,streamEnd:end,clock:t,center:m.center,width:m.width,tileLength:m.length}))gl.uniform1f(uniforms[k],v);
+      gl.uniform4fv(boxesUniform,new Float32Array(m.boxes));
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     };
   }
@@ -681,13 +745,22 @@
       const bottom=Math.min(H,end-window.scrollY);
       if(bottom<=top)return;
       ctx.save();ctx.beginPath();ctx.rect(0,top,W,bottom-top);ctx.clip();
-      const span=m.length*.74,phase=((t*175)%span+span)%span;
+      const span=m.length*.74,phase=((t*110)%span+span)%span;
       const q=window.scrollY-start;
       const first=Math.floor((q-phase-m.length)/span);
       const last=Math.ceil((q+H-phase)/span);
+      const strip=document.createElement('canvas');
+      strip.width=Math.ceil(m.width*D);strip.height=canvas.height;
+      const sc=strip.getContext('2d');sc.setTransform(D,0,0,D,0,0);
       for(let i=first;i<=last;i++){
         const y=i*span+phase-q;
-        ctx.drawImage(tile,m.center-m.width/2,y,m.width,m.length);
+        sc.drawImage(tile,0,y,m.width,m.length);
+      }
+      // Route the continuous texture along the contour at single-device-pixel
+      // resolution; there are no visible segment joins.
+      for(let row=Math.floor(top*D);row<Math.ceil(bottom*D);row++){
+        const y=row/D,x=route(y+q,m)-m.width/2;
+        ctx.drawImage(strip,0,row,strip.width,1,x,y,m.width,1/D);
       }
       ctx.restore();
     };
