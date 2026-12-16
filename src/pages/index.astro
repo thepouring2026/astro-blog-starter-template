@@ -381,11 +381,11 @@
 
 
   /* Decorative water, continuing the hero's pour through to the footer. */
-  #page-water{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none;opacity:.88}
+  #page-water{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none;opacity:.64}
   .hero{position:relative;z-index:2}
   .block > .wrap,.signup > .wrap{position:relative;z-index:2}
   footer{position:relative;z-index:2;background:transparent}
-  @media(max-width:720px){#page-water{opacity:.83}}
+  @media(max-width:720px){#page-water{opacity:.48}}
 
 
   /* Unframed, softly blended hero photograph; the top stays full-bleed. */
@@ -398,6 +398,10 @@
   @media(max-width:720px){
     .hero-photo picture{-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 94%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 94%,transparent 100%);-webkit-mask-composite:source-over;mask-composite:add}
   }
+
+  /* Live gathering action uses the existing gold button style. */
+  .gather-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px;align-items:center}
+  @media(max-width:720px){.gather-actions{justify-content:center}}
 </style>
 </head>
 <body>
@@ -451,6 +455,7 @@
     </div>
         <div class="hero-actions">
           <a href="#connect" class="btn btn-wine">Join us</a>
+          <a href="https://meet.google.com/jai-yitk-eom" class="btn btn-gold" target="_blank" rel="noopener noreferrer">Join Now</a>
           <a href="#prayer" class="btn btn-line">Request prayer</a>
         </div>
         <div class="next"><small>Next gathering</small><b id="nextDate">Every other Friday · 7 PM ET</b></div>
@@ -482,11 +487,11 @@
       </div>
       <div class="gather-right">
         <div class="detail"><div><b>Who</b>All women are welcome. Come as you are.</div></div>
-        <div class="detail"><div><b>When</b>Every other Friday · 7 PM Eastern</div></div>
-        <!-- EDIT: replace with your venue address or online meeting link -->
+        <div class="detail"><div><b>When</b>Every other Friday · 7–8 PM Eastern</div></div>
+        <!-- Recurring Google Meet link provided for The Pouring. -->
         <div class="detail"><div><b>Where</b>Online via Google Meet</div></div>
         <div class="detail"><div><b>What to expect</b>Worship, the Word, honest conversation, and prayer.</div></div>
-        <p style="margin-top:22px"><a href="#connect" class="btn btn-wine">Save my seat</a></p>
+        <div class="gather-actions"><a href="https://meet.google.com/jai-yitk-eom" class="btn btn-gold" target="_blank" rel="noopener noreferrer">Join Now</a><a href="#connect" class="btn btn-wine">Save my seat</a></div>
       </div>
     </div>
   </div>
@@ -551,12 +556,12 @@
 </footer>
 
 <script is:inline>
-  // Show the next biweekly Friday gathering (7 PM Eastern), anchored to December 4, 2026.
+  // Show the next biweekly Friday gathering (7 PM Eastern), anchored to December 25, 2026.
   (function(){
     var now = new Date();
     var et = new Date(now.toLocaleString('en-US',{timeZone:'America/New_York'}));
     var todayUTC = Date.UTC(et.getFullYear(), et.getMonth(), et.getDate());
-    var anchorUTC = Date.UTC(2026, 11, 4);
+    var anchorUTC = Date.UTC(2026, 11, 25);
     var days = Math.floor((todayUTC - anchorUTC) / 86400000);
     var add = ((14 - (days % 14)) % 14 + 14) % 14;
     if (add === 0 && et.getHours() >= 20) add = 14;
@@ -583,46 +588,20 @@
   const original=document.getElementById('page-water');
   const hero=document.querySelector('.hero');
   if(!original||!hero)return;
-  let canvas=original,renderer=null,raf=0,W=0,H=0,D=1,start=0,end=0,regions=[];
+  let canvas=original,renderer=null,raf=0,W=0,H=0,D=1,start=0,end=0;
   const photo=new Image(), motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-  const regionSelectors=['#about .wrap','#gather .gather-card','#prayer .wrap','#connect .wrap'];
   function metrics(){
-    const gutter=Math.max(20,(W-1120)/2+20);
-    const width=clamp(gutter*.26,12,48);
-    const margin=Math.max(2,width*.12);
-    const minCenter=width/2+margin;
-    const measured=regions.map(r=>[r.top,r.bottom,Math.max(minCenter,r.left-width/2-margin),r.reach]);
-    const base=Math.max(minCenter,Math.min(gutter*.52,...measured.map(r=>r[2]*.82)));
-    while(measured.length<4)measured.push([100000,100000,base,1]);
-    return {width,center:base,length:clamp(width*13,290,720),boxes:measured.flat()};
+    const width=clamp(W*.095,54,138);
+    return {width,center:W*.5,length:clamp(width*8,330,950)};
   }
-  const smooth=(v)=>{v=clamp(v,0,1);return v*v*(3-2*v)};
-  function route(q,m){
-    let x=m.center;
-    for(let i=0;i<4;i++){
-      const [top,bottom,edge,reach]=m.boxes.slice(i*4,i*4+4);
-      const factor=smooth((q-top+reach)/reach)*smooth((bottom+reach-q)/reach);
-      x+=(edge-x)*factor;
-    }
-    for(let i=0;i<4;i++){
-      const [top,bottom,edge]=m.boxes.slice(i*4,i*4+4);
-      if(q>=top&&q<=bottom)x=Math.min(x,edge);
-    }
-    return x;
-  }
+  function route(q,m){return m.center;}
   function measure(){
     W=document.documentElement.clientWidth;H=window.innerHeight;D=Math.min(window.devicePixelRatio||1,1.5);
     const cw=Math.round(W*D),ch=Math.round(H*D);
     if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
     start=hero.getBoundingClientRect().bottom+window.scrollY;
     end=document.documentElement.scrollHeight;
-    regions=regionSelectors.flatMap(selector=>{
-      const e=document.querySelector(selector);if(!e)return [];
-      const r=e.getBoundingClientRect(),style=getComputedStyle(e);
-      const left=r.left+(e.classList.contains('wrap')?(parseFloat(style.paddingLeft)||0):0);
-      return [{top:r.top+window.scrollY-start,bottom:r.bottom+window.scrollY-start,left,reach:110}];
-    });
     if(renderer&&motion.matches)draw(0);
   }
   function makeTexture(){
@@ -653,20 +632,7 @@
       uniform sampler2D tex;
       uniform vec2 viewport;
       uniform float dpr, scrollY, streamStart, streamEnd, clock, center, width, tileLength;
-      uniform vec4 boxes[4];
-      float route(float q){
-        float x=center;
-        for(int i=0;i<4;i++){
-          vec4 box=boxes[i];
-          float factor=smoothstep(box.x-box.w,box.x,q)*(1.0-smoothstep(box.y,box.y+box.w,q));
-          x=mix(x,box.z,factor);
-        }
-        for(int i=0;i<4;i++){
-          vec4 box=boxes[i];
-          if(q>=box.x&&q<=box.y)x=min(x,box.z);
-        }
-        return x;
-      }
+      float route(float q){return center;}
       float smoothNoise(float x){
         return .6*sin(x*.037)+.25*sin(x*.091+1.9)+.15*sin(x*.167-2.7);
       }
@@ -680,7 +646,7 @@
         if(q<0.0||screen.y+scrollY>streamEnd){gl_FragColor=vec4(0.0);return;}
         // A coherent vertical flow field: highlights and air bubbles travel
         // down together, while slow undulation is deliberately restrained.
-        float travel=q-clock*110.0;
+        float travel=q-clock*95.0;
         float meander=width*(.012*sin(q*.012)+.008*sin(q*.026+1.4));
         float ripple=width*.012*smoothNoise(travel*.9);
         float localWidth=width*(1.0+.032*smoothNoise(travel*.63));
@@ -698,7 +664,8 @@
         float mixIn=smoothstep(0.0,overlap,y);
         vec4 color=mix(previous,current,mixIn);
         // Preserve real transparency and photographic refractions.
-        gl_FragColor=color;
+        float fade=smoothstep(0.0,95.0,q)*(1.0-smoothstep(streamEnd-streamStart-65.0,streamEnd-streamStart,q));
+        gl_FragColor=color*fade;
       }`;
     function shader(type,src){
       const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
@@ -722,12 +689,11 @@
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
     gl.uniform1i(gl.getUniformLocation(program,'tex'),0);
-    const uniforms={};for(const name of ['viewport','dpr','scrollY','streamStart','streamEnd','clock','center','width','tileLength'])uniforms[name]=gl.getUniformLocation(program,name);const boxesUniform=gl.getUniformLocation(program,'boxes[0]');
+    const uniforms={};for(const name of ['viewport','dpr','scrollY','streamStart','streamEnd','clock','center','width','tileLength'])uniforms[name]=gl.getUniformLocation(program,name);
     return function(t,m){
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.uniform2f(uniforms.viewport,W,H);
       for(const [k,v] of Object.entries({dpr:D,scrollY:window.scrollY,streamStart:start,streamEnd:end,clock:t,center:m.center,width:m.width,tileLength:m.length}))gl.uniform1f(uniforms[k],v);
-      gl.uniform4fv(boxesUniform,new Float32Array(m.boxes));
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     };
   }
@@ -745,7 +711,7 @@
       const bottom=Math.min(H,end-window.scrollY);
       if(bottom<=top)return;
       ctx.save();ctx.beginPath();ctx.rect(0,top,W,bottom-top);ctx.clip();
-      const span=m.length*.74,phase=((t*110)%span+span)%span;
+      const span=m.length*.74,phase=((t*95)%span+span)%span;
       const q=window.scrollY-start;
       const first=Math.floor((q-phase-m.length)/span);
       const last=Math.ceil((q+H-phase)/span);
