@@ -402,6 +402,28 @@
   /* Live gathering action uses the existing gold button style. */
   .gather-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px;align-items:center}
   @media(max-width:720px){.gather-actions{justify-content:center}}
+  /* Gold lettering with a moving highlight, inspired by the hero wordmark. */
+  h2 em.gold-script, .signup h2 em.gold-script{
+    color:#916C29!important;
+    text-shadow:0 0 12px rgba(233,188,78,.24);
+  }
+  @supports (background-clip:text) or (-webkit-background-clip:text){
+    h2 em.gold-script, .signup h2 em.gold-script{
+      background-image:linear-gradient(100deg,#916C29 35%,#B28B43 42%,#E9BC4E 47%,#FFF8D9 50%,#E9BC4E 53%,#B28B43 58%,#916C29 65%);
+      background-size:260% 100%;background-position:100% center;
+      -webkit-background-clip:text;background-clip:text;
+      -webkit-text-fill-color:transparent;
+      animation:script-gold-shimmer 6s cubic-bezier(.42,0,.58,1) infinite;
+    }
+  }
+  @keyframes script-gold-shimmer{
+    0%,10%{background-position:100% center}
+    62%,100%{background-position:0% center}
+  }
+  @media(prefers-reduced-motion:reduce){
+    h2 em.gold-script,.signup h2 em.gold-script{animation:none;background-image:none;-webkit-text-fill-color:currentColor}
+  }
+  .live-join[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -455,7 +477,7 @@
     </div>
         <div class="hero-actions">
           <a href="#connect" class="btn btn-wine">Join us</a>
-          <a href="https://meet.google.com/jai-yitk-eom" class="btn btn-gold" target="_blank" rel="noopener noreferrer">Join Now</a>
+          <a href="https://meet.google.com/jai-yitk-eom" class="btn btn-gold live-join" target="_blank" rel="noopener noreferrer" hidden>Join Live Gathering</a>
           <a href="#prayer" class="btn btn-line">Request prayer</a>
         </div>
         <div class="next"><small>Next gathering</small><b id="nextDate">Every other Friday · 7 PM ET</b></div>
@@ -468,7 +490,7 @@
 <section class="block" id="about">
   <div class="wrap center">
     <p class="eyebrow">Welcome to thepouring</p>
-    <h2>A space to be <em>filled</em></h2>
+    <h2>A space to be <em class="gold-script">filled</em></h2>
     <p class="lead">The Pouring is a space for women to encounter God, be transformed, and pour into the world. Come as you are, wherever you are in your walk, and leave filled.</p>
 
 
@@ -491,7 +513,7 @@
         <!-- Recurring Google Meet link provided for The Pouring. -->
         <div class="detail"><div><b>Where</b>Online via Google Meet</div></div>
         <div class="detail"><div><b>What to expect</b>Worship, the Word, honest conversation, and prayer.</div></div>
-        <div class="gather-actions"><a href="https://meet.google.com/jai-yitk-eom" class="btn btn-gold" target="_blank" rel="noopener noreferrer">Join Now</a><a href="#connect" class="btn btn-wine">Save my seat</a></div>
+        <div class="gather-actions"><a href="https://meet.google.com/jai-yitk-eom" class="btn btn-gold live-join" target="_blank" rel="noopener noreferrer" hidden>Join Live Gathering</a><a href="#connect" class="btn btn-wine">Save my seat</a></div>
       </div>
     </div>
   </div>
@@ -502,14 +524,14 @@
   <div class="wrap">
     <div class="center">
       <p class="eyebrow">We are standing with you</p>
-      <h2>Prayer &amp; <em>giving</em></h2>
+      <h2>Prayer &amp; <em class="gold-script">giving</em></h2>
     </div>
     <div class="two">
       <div class="panel">
         <h3>Share a prayer request</h3>
         <p class="sub">Whatever you are carrying, you don't have to carry it alone.</p>
-        <!-- EDIT: connect this form to a form service (e.g., Formspree) so requests reach your inbox -->
-        <form class="js-form" data-thanks="Prayer requests are not connected yet. Your message has not been sent.">
+        <!-- Prayer requests submitted through Formspree -->
+        <form id="prayer-form" action="https://formspree.io/f/xdezdbpl" method="POST">
           <label for="pname">Name</label>
           <input id="pname" type="text" name="name" placeholder="First name is fine">
           <label for="pemail">Email (optional)</label>
@@ -537,7 +559,7 @@
 <section class="signup" id="connect">
   <div class="wrap">
     <p class="eyebrow">Stay connected</p>
-    <h2>Come as you are. <em style="color:var(--gold-soft)">Leave filled.</em></h2>
+    <h2>Come as you are. <em class="gold-script">Leave filled.</em></h2>
     <p class="lead" style="color:#F2F1E8">Get gathering reminders, encouragement, and updates from thepouring.</p>
     <!-- EDIT: connect to your email list (e.g., Mailchimp, Flodesk, ConvertKit) -->
     <form class="js-form" data-thanks="Registration is not connected yet. Your information has not been submitted.">
@@ -558,6 +580,7 @@
 <script is:inline>
   // Show the next biweekly Friday gathering (7 PM Eastern), anchored to December 25, 2026.
   (function(){
+    function updateGathering(){
     var now = new Date();
     var et = new Date(now.toLocaleString('en-US',{timeZone:'America/New_York'}));
     var todayUTC = Date.UTC(et.getFullYear(), et.getMonth(), et.getDate());
@@ -569,8 +592,36 @@
     var label = next.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
     document.getElementById('nextDate').textContent = label + ' · 7 PM ET';
     document.getElementById('yr').textContent = now.getFullYear();
+    var live = days >= 0 && days % 14 === 0 && et.getHours() === 19;
+    document.querySelectorAll('.live-join').forEach(function(link){link.hidden = !live;});
+    }
+    updateGathering();
+    setInterval(updateGathering, 1000);
   })();
-  // Temporary thank-you messages until the forms are connected to a service
+  // Submit prayer requests without leaving the website.
+  document.getElementById('prayer-form').addEventListener('submit', async function(e){
+    e.preventDefault();
+    var f = e.currentTarget;
+    var t = f.querySelector('.thanks');
+    var b = f.querySelector('button[type="submit"]');
+    b.disabled = true;
+    t.style.display = 'block';
+    t.textContent = 'Sending your prayer request…';
+    try {
+      var response = await fetch(f.action, {
+        method: 'POST', body: new FormData(f),
+        headers: {'Accept': 'application/json'}
+      });
+      if (!response.ok) throw new Error('Submission failed');
+      t.textContent = 'Thank you. Your prayer request has been received.';
+      f.reset();
+    } catch (error) {
+      t.textContent = 'Your request could not be confirmed. Please try again.';
+    } finally {
+      b.disabled = false;
+    }
+  });
+  // Registration remains unconnected until a separate service is configured.
   document.querySelectorAll('.js-form').forEach(function(f){
     f.addEventListener('submit', function(e){
       e.preventDefault();
@@ -767,7 +818,6 @@
 
 </body>
 </html>
-
 
 
 
